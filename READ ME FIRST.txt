@@ -13,15 +13,18 @@ First time setup (about 1 minute)
 1. Right-click the downloaded zip file > Properties > tick "Unblock" > OK.
    (If you don't see "Unblock", skip this.)
 2. Right-click the zip > "Extract All..." and put the folder somewhere
-   easy, like your Desktop.
-3. Open the folder and double-click  "Start Slide Remote.bat".
+   easy, like your Desktop. Don't run the files from inside the zip:
+   extract it first.
+3. Open the folder and double-click
+   "Allow phones to connect (run once).bat"  and click Yes when Windows
+   asks. This lets phones through Windows Firewall. You only need to do
+   this once per computer. It needs an administrator account: on a shared
+   computer, ask whoever manages it to do this step once.
+4. Double-click  "Start Slide Remote.bat".
    - If Windows says "Windows protected your PC", click "More info" and
      then "Run anyway".
    - If Windows asks about the firewall, tick BOTH boxes (Private and
      Public) and click "Allow". This lets your phone reach the computer.
-4. Double-click  "Allow phones to connect (run once).bat"  and click Yes
-   when Windows asks. This lets phones through Windows Firewall. You only
-   need to do this once per computer.
 5. A page with a QR code opens in your browser. Point your phone's camera
    at it and tap the link. That's it - your phone is now the remote.
    - If the phone says "This site doesn't support a secure connection"
