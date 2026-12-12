@@ -14,7 +14,7 @@
   };
 
   const DEFAULTS = {
-    haptics: true, swipe: true, lefty: false, wake: true, sens: 1.8, notesSize: 22, bigNotes: false, lightNotes: false,
+    haptics: true, swipe: true, lefty: false, wake: true, sens: 1.8, notesSize: 22, bigNotes: false, lightNotes: false, liveView: true,
     timerMode: 'up', timerTarget: 20, warn5: true, warn1: true, warn0: true, autoStart: true,
     ptrMode: 'laser', penColor: '#ff3b30', tab: 'present',
   };
@@ -213,11 +213,92 @@
   }
 
   function clearImages() {
+    dropLive();
     for (const url of imgCache.values()) URL.revokeObjectURL(url);
     imgCache.clear();
     imgFailed.clear();
     imgQ = [];
     $$('img[data-k]').forEach((i) => { i.removeAttribute('src'); i.dataset.k = ''; });
+  }
+
+  // ---------------------------------------------------------------- live view
+  // While presenting, the computer sends a picture of what is on the big screen
+  // right now, so click animations, color changes and ink show on the phone too.
+  // The saved slide picture is shown until the first live picture arrives.
+  let liveUrl = '', liveFor = '', liveSig = '', liveBusy = false, liveAt = 0, liveFails = 0;
+  let liveT1 = 0, liveT2 = 0;
+  const slideSig = (s) => s.key + '|' + s.index;
+  const liveWanted = (s) => !!(S.liveView && s && s.live && deckInfo(s).deck && s.inShow && s.screen === 'normal');
+  const liveEls = () => [$('#curImg'), $('#ptrImg')];
+
+  function dropLive() {
+    clearTimeout(liveT1); clearTimeout(liveT2);
+    liveSig = '';
+    liveFor = '';
+    if (liveUrl) {
+      const old = liveUrl;
+      liveUrl = '';
+      for (const el of liveEls()) if (el.dataset.k === 'live') { el.removeAttribute('src'); el.dataset.k = ''; }
+      URL.revokeObjectURL(old);
+    }
+  }
+
+  // Called on every state update: grab a fresh picture after each click or slide change,
+  // and every few seconds anyway (for animations that play on their own).
+  function liveCheck(s) {
+    if (!liveWanted(s)) { if (liveSig || liveUrl) dropLive(); return; }
+    if (liveUrl && liveFor !== slideSig(s)) { // new slide: show the saved picture until the live one arrives
+      const old = liveUrl;
+      liveUrl = '';
+      liveFor = '';
+      for (const el of liveEls()) if (el.dataset.k === 'live') el.dataset.k = '';
+      setTimeout(() => URL.revokeObjectURL(old), 1000);
+    }
+    const sig = slideSig(s) + '|' + (s.click || 0);
+    if (sig !== liveSig) {
+      liveSig = sig;
+      clearTimeout(liveT1); clearTimeout(liveT2);
+      liveT1 = setTimeout(fetchLive, 300);
+      liveT2 = setTimeout(fetchLive, 1300); // animations take a moment to finish
+    } else if (Date.now() - liveAt > 4000) {
+      fetchLive();
+    }
+  }
+
+  async function fetchLive() {
+    if (!liveWanted(state) || document.hidden) return;
+    if (liveBusy || cmdBusy || pDown) { clearTimeout(liveT1); liveT1 = setTimeout(fetchLive, 250); return; }
+    const forSlide = slideSig(state);
+    liveBusy = true;
+    liveAt = Date.now();
+    try {
+      const r = await api('/api/live', { params: { w: bigWidth() }, timeout: 8000 });
+      if (!r.ok) throw new Error('no picture');
+      const blob = await r.blob();
+      liveFails = 0;
+      // still presenting the same slide? (Next may have been pressed meanwhile)
+      if (liveWanted(state) && slideSig(state) === forSlide) {
+        const old = liveUrl;
+        liveUrl = URL.createObjectURL(blob);
+        liveFor = forSlide;
+        for (const el of liveEls()) { el.src = liveUrl; el.dataset.k = 'live'; }
+        if (old) setTimeout(() => URL.revokeObjectURL(old), 1000);
+      }
+    } catch (e) {
+      // no live picture (e.g. slideshow window hidden): keep the saved one, try again less often
+      liveFails++;
+      if (liveFails >= 3) liveAt = Date.now() + 15000;
+    }
+    liveBusy = false;
+  }
+
+  // The current slide: live picture when we have one, else the saved picture.
+  function showCurrent(el, s) {
+    if (liveUrl && liveFor === slideSig(s) && liveWanted(s)) {
+      if (el.getAttribute('src') !== liveUrl) { el.src = liveUrl; el.dataset.k = 'live'; }
+      return;
+    }
+    wantImage(el, s.index, bigWidth(), true);
   }
 
   // ---------------------------------------------------------------- render
@@ -268,6 +349,7 @@
       if (S.tab === 'slides') loadSlides();
     }
     prevIndex = s.index;
+    liveCheck(s);
 
     // auto-start timer with the slideshow
     if (prev && !prev.inShow && s.inShow && S.autoStart && !T.running && tElapsed() === 0) {
@@ -280,12 +362,16 @@
     const badge = $('#stageBadge');
     const cur = $('#curImg');
     if (deck) {
-      wantImage(cur, s.index, bigWidth(), true);
+      showCurrent(cur, s);
       stageMsg.hidden = true;
       if (s.inShow && s.screen === 'black') { badge.hidden = false; badge.className = 'stage-badge'; badge.textContent = 'Screen is black'; }
       else if (s.inShow && s.screen === 'white') { badge.hidden = false; badge.className = 'stage-badge white'; badge.textContent = 'Screen is white'; }
       else if (s.inShow && s.screen === 'done') { badge.hidden = false; badge.className = 'stage-badge'; badge.textContent = 'End of show - Next exits'; }
-      else if (s.inShow) { badge.hidden = false; badge.className = 'stage-badge live'; badge.textContent = 'Live'; }
+      else if (s.inShow) {
+        badge.hidden = false;
+        badge.className = 'stage-badge live';
+        badge.textContent = s.clicks > 0 ? 'Live \u00b7 click ' + Math.min(s.click || 0, s.clicks) + ' of ' + s.clicks : 'Live';
+      }
       else { badge.hidden = false; badge.className = 'stage-badge'; badge.textContent = 'Not presenting'; }
     } else {
       wantImage(cur, 0);
@@ -323,7 +409,7 @@
     const shown = text || (deck ? 'No notes on this slide.' : 'Speaker notes appear here.');
     if (notes.textContent !== shown) { notes.textContent = shown; notes.scrollTop = 0; }
     notes.classList.toggle('empty', !text);
-    $('#notesLabel').textContent = deck && s.index && s.screen !== 'done' ? 'Notes \u00b7 slide ' + s.index + ' of ' + s.count : 'Notes';
+    $('#notesLabel').textContent = deck && s.index && s.screen !== 'done' ? 'Notes \u00b7 ' + s.index + '/' + s.count : 'Notes';
 
     // action buttons
     const bShow = $('#btnShow');
@@ -405,7 +491,7 @@
     if (isMouse) return;
     const { deck } = deckInfo(state);
     const msg = $('#ptrMsg');
-    if (deck) wantImage($('#ptrImg'), state.index, bigWidth(), true);
+    if (deck) showCurrent($('#ptrImg'), state);
     else wantImage($('#ptrImg'), 0);
     if (!deck) { msg.hidden = false; msg.innerHTML = '<b>No presentation</b>Open your presentation in PowerPoint to use the laser and pen.'; }
     else if (!state.inShow) { msg.hidden = false; msg.innerHTML = '<b>Start the slideshow first</b>The laser and pen work while you are presenting.'; }
@@ -805,6 +891,7 @@
         applySettings();
         if (k === 'wake') { if (S.wake) keepAwake(); else releaseWake(); }
         if (k === 'warn5' || k === 'warn1' || k === 'warn0') tTick();
+        if (k === 'liveView') { dropLive(); if (state) { render(state); renderPointer(); } }
       });
     });
     $$('[data-notes]').forEach((b) => b.addEventListener('click', () => {

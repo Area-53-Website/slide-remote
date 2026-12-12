@@ -23,6 +23,7 @@ Full instructions and troubleshooting are in [READ ME FIRST.txt](READ%20ME%20FIR
 
 - **Next / Back** buttons, or swipe on the slide
 - Current slide, next slide and **speaker notes** on the phone
+- **Live view** while presenting: animations and color changes show on the phone as they happen on the big screen
 - Start the slideshow (from the beginning or current slide), end it, **black / white screen**
 - **Laser pointer** and **pen** (touch the slide on the phone, it shows on the big screen)
 - Phone as a **touchpad** mouse

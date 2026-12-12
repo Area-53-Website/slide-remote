@@ -51,6 +51,11 @@ PRESENT tab
   switches to black text on white, and the corner-arrows button makes the
   notes fill the screen (tap it again to see the slide). Bullets and
   numbering from PowerPoint are kept.
+- Live view: while you present, the phone shows what is really on the
+  big screen, so animations (things appearing or changing color when you
+  click) show on the phone too. "Live - click 1 of 3" at the top of the
+  picture tells you how many clicks are left before the next slide.
+  You can turn it off in More.
 - Start the slideshow from the beginning or from the current slide,
   end it, and blank the screen to black or white.
 - "Time on this slide" so you can keep a steady pace.

@@ -114,6 +114,9 @@ public static class SlideRemoteNative {
   // class "screenClass" if there is one, otherwise the biggest full-screen window.
   // Presenter View ("PodiumParent") is skipped.
   public static int[] FindShowArea(int[] pids) {
+    return ClientArea(FindShowWindow(pids));
+  }
+  public static long FindShowWindow(int[] pids) {
     IntPtr best = IntPtr.Zero; long bestScore = -1;
     EnumWindows(delegate (IntPtr h, IntPtr l) {
       if (!IsWindowVisible(h)) return true;
@@ -140,8 +143,7 @@ public static class SlideRemoteNative {
       if (score > bestScore) { bestScore = score; best = h; }
       return true;
     }, IntPtr.Zero);
-    if (best == IntPtr.Zero) return null;
-    return ClientArea(best.ToInt64());
+    return best.ToInt64();
   }
 }
 '@
@@ -152,6 +154,91 @@ public static class SlideRemoteNative {
   } catch {
     Write-Host "Note: laser pointer, mouse and clicker-key features are off on this PC." -ForegroundColor Yellow
     Write-Host "      ($($_.Exception.Message))" -ForegroundColor DarkYellow
+  }
+}
+
+# Live view: a picture of what the audience sees right now (animations, colors, ink)
+$CaptureOK = $false
+if ($NativeOK) {
+  $captureSource = @'
+using System;
+using System.IO;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.Runtime.InteropServices;
+public static class SlideRemoteCapture {
+  [StructLayout(LayoutKind.Sequential)] struct RECT { public int Left; public int Top; public int Right; public int Bottom; }
+  [StructLayout(LayoutKind.Sequential)] struct POINT { public int X; public int Y; }
+  [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
+  [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
+
+  static bool MostlyBlack(Bitmap b) {
+    for (int i = 1; i < 8; i++) for (int j = 1; j < 8; j++) {
+      Color c = b.GetPixel(b.Width * i / 8, b.Height * j / 8);
+      if (c.R + c.G + c.B > 24) return false;
+    }
+    return true;
+  }
+
+  // Picture of the screen area x, y, w, h (the slide). Tries the window itself first
+  // (works even if another window covers it), then the screen.
+  public static byte[] CaptureSlide(long hwnd, int x, int y, int w, int h, int maxW, int quality) {
+    if (w <= 0 || h <= 0) return null;
+    Bitmap shot = null;
+    if (hwnd != 0) {
+      try {
+        IntPtr hw = new IntPtr(hwnd);
+        RECT r; POINT o = new POINT();
+        if (GetClientRect(hw, out r) && ClientToScreen(hw, ref o) && r.Right > 0 && r.Bottom > 0) {
+          using (Bitmap win = new Bitmap(r.Right, r.Bottom, PixelFormat.Format24bppRgb)) {
+            bool ok;
+            using (Graphics g = Graphics.FromImage(win)) {
+              IntPtr dc = g.GetHdc();
+              ok = PrintWindow(hw, dc, 3);   // client area, full DirectX content
+              g.ReleaseHdc(dc);
+            }
+            Rectangle crop = Rectangle.Intersect(new Rectangle(x - o.X, y - o.Y, w, h), new Rectangle(0, 0, r.Right, r.Bottom));
+            if (ok && crop.Width > 0 && crop.Height > 0) {
+              shot = win.Clone(crop, PixelFormat.Format24bppRgb);
+              if (MostlyBlack(shot)) { shot.Dispose(); shot = null; }
+            }
+          }
+        }
+      } catch { shot = null; }
+    }
+    if (shot == null) {
+      shot = new Bitmap(w, h, PixelFormat.Format24bppRgb);
+      using (Graphics g = Graphics.FromImage(shot)) { g.CopyFromScreen(x, y, 0, 0, new Size(w, h), CopyPixelOperation.SourceCopy); }
+    }
+    try {
+      int tw = Math.Min(maxW, shot.Width);
+      int th = (int)Math.Round((double)shot.Height * tw / shot.Width);
+      using (Bitmap small = new Bitmap(tw, th, PixelFormat.Format24bppRgb)) {
+        using (Graphics g = Graphics.FromImage(small)) {
+          g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
+          g.DrawImage(shot, 0, 0, tw, th);
+        }
+        ImageCodecInfo jpeg = null;
+        foreach (ImageCodecInfo c in ImageCodecInfo.GetImageEncoders()) { if (c.FormatID == ImageFormat.Jpeg.Guid) jpeg = c; }
+        EncoderParameters ep = new EncoderParameters(1);
+        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, (long)quality);
+        using (MemoryStream ms = new MemoryStream()) {
+          small.Save(ms, jpeg, ep);
+          return ms.ToArray();
+        }
+      }
+    } finally {
+      shot.Dispose();
+    }
+  }
+}
+'@
+  try {
+    if (-not ('SlideRemoteCapture' -as [type])) { Add-Type -TypeDefinition $captureSource -Language CSharp -ReferencedAssemblies System.Drawing }
+    $CaptureOK = $true
+  } catch {
+    Write-Host "Note: live view of the big screen is off on this PC ($($_.Exception.Message))" -ForegroundColor DarkYellow
   }
 }
 
@@ -305,6 +392,7 @@ function New-BaseState {
     ppt = $false; hasPres = $false; protected = $false
     name = ''; count = 0; index = 0; inShow = $false; screen = 'none'
     title = ''; notes = ''; next = 0; nextTitle = ''; key = ''; aspect = 1.7778
+    click = 0; clicks = 0; live = ($CaptureOK -or [bool]$Demo)
     error = $null
   }
 }
@@ -327,6 +415,9 @@ function Get-PptState {
   $st.index = $ctx.Index
   if ($ctx.InShow) {
     $st.screen = switch ($ctx.State) { 3 { 'black' } 4 { 'white' } 5 { 'done' } default { 'normal' } }
+    # where we are in the slide's click animations (the phone refreshes its live picture when this moves)
+    try { $st.click = [int]$ctx.View.GetClickIndex() } catch {}
+    try { $st.clicks = [int]$ctx.View.GetClickCount() } catch {}
   }
   if ($st.index -ge 1 -and $st.index -le $st.count) {
     try {
@@ -433,6 +524,7 @@ function Invoke-PptCmd([string]$c, $q) {
 
 # Where the slide is drawn on screen, in pixels: x, y, width, height
 $script:ShowArea = $null
+$script:ShowHwnd = [int64]0
 $script:ShowAreaTime = [DateTime]::MinValue
 $script:ShowAreaNoted = $false
 function Get-ShowWindowArea($ctx) {
@@ -444,8 +536,12 @@ function Get-ShowWindowArea($ctx) {
   if ($hwnd -ne 0) { $area = [SlideRemoteNative]::ClientArea($hwnd) }
   if ($null -eq $area -or $area[2] -le 0 -or $area[3] -le 0) {
     # Some PowerPoint versions don't report the window: look for it
+    $hwnd = [int64]0
     $ids = @(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id })
-    if ($ids.Count -gt 0) { $area = [SlideRemoteNative]::FindShowArea([int[]]$ids) }
+    if ($ids.Count -gt 0) {
+      $hwnd = [SlideRemoteNative]::FindShowWindow([int[]]$ids)
+      if ($hwnd -ne 0) { $area = [SlideRemoteNative]::ClientArea($hwnd) }
+    }
     if (-not $script:ShowAreaNoted) {
       $script:ShowAreaNoted = $true
       if ($area) { Write-Log "Laser: found the slideshow window by searching (PowerPoint reported $hwnd)." }
@@ -457,10 +553,12 @@ function Get-ShowWindowArea($ctx) {
       $k = [SlideRemoteNative]::SystemDpi() / 72.0
       $area = @([int]([double]$ctx.Show.Left * $k), [int]([double]$ctx.Show.Top * $k), [int]([double]$ctx.Show.Width * $k), [int]([double]$ctx.Show.Height * $k))
       Write-Log "Laser: using PowerPoint's window position (points x $k)."
+      $hwnd = [int64]0
     } catch { $area = $null }
   }
   if ($null -eq $area -or $area[2] -le 0 -or $area[3] -le 0) { return $null }
   $script:ShowArea = $area
+  $script:ShowHwnd = $hwnd
   $script:ShowAreaTime = [DateTime]::UtcNow
   return $area
 }
@@ -643,6 +741,8 @@ $DemoSlides = @(
      n = "Thank everyone.`nRepeat each question before answering so everyone hears it." }
 )
 $script:DemoIndex  = 1
+$script:DemoClick  = 0
+$DemoClicks = @{ 4 = 3 }   # slide 4 has three click animations
 $script:DemoShow   = $false
 $script:DemoScreen = 'normal'
 
@@ -656,7 +756,11 @@ function Get-DemoState {
   $st.key = 'demo-' + $script:Gen
   $st.inShow = $script:DemoShow
   $st.index = $script:DemoIndex
-  if ($script:DemoShow) { $st.screen = $script:DemoScreen }
+  if ($script:DemoShow) {
+    $st.screen = $script:DemoScreen
+    $st.click = $script:DemoClick
+    if ($DemoClicks.ContainsKey($st.index)) { $st.clicks = $DemoClicks[$st.index] }
+  }
   $d = $DemoSlides[$st.index - 1]
   $st.title = $d.t
   $st.notes = $d.n
@@ -667,24 +771,32 @@ function Get-DemoState {
 function Invoke-DemoCmd([string]$c, $q) {
   $count = $DemoSlides.Count
   $paused = ($script:DemoShow -and ($script:DemoScreen -eq 'black' -or $script:DemoScreen -eq 'white'))
+  $clicks = 0
+  if ($DemoClicks.ContainsKey($script:DemoIndex)) { $clicks = $DemoClicks[$script:DemoIndex] }
   switch ($c) {
     'next' {
       if ($paused) { $script:DemoScreen = 'normal' }
       elseif ($script:DemoShow -and $script:DemoScreen -eq 'done') { $script:DemoShow = $false; $script:DemoScreen = 'normal' }
-      elseif ($script:DemoIndex -lt $count) { $script:DemoIndex++ }
+      elseif ($script:DemoShow -and $script:DemoClick -lt $clicks) { $script:DemoClick++ }
+      elseif ($script:DemoIndex -lt $count) { $script:DemoIndex++; $script:DemoClick = 0 }
       elseif ($script:DemoShow) { $script:DemoScreen = 'done' }
     }
     'prev' {
       if ($paused) { $script:DemoScreen = 'normal' }
       elseif ($script:DemoShow -and $script:DemoScreen -eq 'done') { $script:DemoScreen = 'normal' }
-      elseif ($script:DemoIndex -gt 1) { $script:DemoIndex-- }
+      elseif ($script:DemoShow -and $script:DemoClick -gt 0) { $script:DemoClick-- }
+      elseif ($script:DemoIndex -gt 1) {
+        $script:DemoIndex--
+        $script:DemoClick = 0
+        if ($script:DemoShow -and $DemoClicks.ContainsKey($script:DemoIndex)) { $script:DemoClick = $DemoClicks[$script:DemoIndex] }
+      }
     }
-    'first' { $script:DemoIndex = 1; $script:DemoScreen = 'normal' }
-    'last'  { $script:DemoIndex = $count; $script:DemoScreen = 'normal' }
-    'goto'  { $n = [int]$q['n']; if ($n -ge 1 -and $n -le $count) { $script:DemoIndex = $n; $script:DemoScreen = 'normal' } }
-    'start' { $script:DemoShow = $true; $script:DemoIndex = 1; $script:DemoScreen = 'normal' }
-    'startHere' { $script:DemoShow = $true; $script:DemoScreen = 'normal' }
-    'end'   { $script:DemoShow = $false; $script:DemoScreen = 'normal' }
+    'first' { $script:DemoIndex = 1; $script:DemoClick = 0; $script:DemoScreen = 'normal' }
+    'last'  { $script:DemoIndex = $count; $script:DemoClick = 0; $script:DemoScreen = 'normal' }
+    'goto'  { $n = [int]$q['n']; if ($n -ge 1 -and $n -le $count) { $script:DemoIndex = $n; $script:DemoClick = 0; $script:DemoScreen = 'normal' } }
+    'start' { $script:DemoShow = $true; $script:DemoIndex = 1; $script:DemoClick = 0; $script:DemoScreen = 'normal' }
+    'startHere' { $script:DemoShow = $true; $script:DemoClick = 0; $script:DemoScreen = 'normal' }
+    'end'   { $script:DemoShow = $false; $script:DemoClick = 0; $script:DemoScreen = 'normal' }
     'black' { if (-not $script:DemoShow) { return 'Start the slideshow first.' }; if ($script:DemoScreen -eq 'black') { $script:DemoScreen = 'normal' } else { $script:DemoScreen = 'black' } }
     'white' { if (-not $script:DemoShow) { return 'Start the slideshow first.' }; if ($script:DemoScreen -eq 'white') { $script:DemoScreen = 'normal' } else { $script:DemoScreen = 'white' } }
     'erase' { }
@@ -693,10 +805,22 @@ function Invoke-DemoCmd([string]$c, $q) {
   return $null
 }
 
-function Get-DemoSvg([int]$n) {
+function Get-DemoSvg([int]$n, [int]$click = 0) {
   $d = $DemoSlides[$n - 1]
   $title = [Security.SecurityElement]::Escape($d.t)
   $sub = [Security.SecurityElement]::Escape($d.s)
+  $extra = ''
+  if ($DemoClicks.ContainsKey($n)) {
+    # three steps that turn from blue to red, one per click (like an emphasis animation)
+    $labels = @('Look', 'Price', 'Work')
+    for ($i = 0; $i -lt 3; $i++) {
+      $fill = '#3b82f6'
+      if ($i -lt $click) { $fill = '#ef4444' }
+      $x = 120 + $i * 330
+      $extra += "<rect x=`"$x`" y=`"600`" width=`"290`" height=`"140`" rx=`"22`" fill=`"$fill`"/>"
+      $extra += "<text x=`"$($x + 145)`" y=`"688`" text-anchor=`"middle`" font-family=`"Segoe UI, Helvetica, Arial, sans-serif`" font-size=`"52`" font-weight=`"700`" fill=`"#ffffff`">$($i + 1). $($labels[$i])</text>"
+    }
+  }
   return @"
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 900" width="1600" height="900">
 <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="$($d.c1)"/><stop offset="1" stop-color="$($d.c2)"/></linearGradient></defs>
@@ -707,6 +831,7 @@ function Get-DemoSvg([int]$n) {
 <text x="120" y="440" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="112" font-weight="700" fill="#ffffff">$title</text>
 <text x="120" y="530" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="50" fill="#ffffff" opacity="0.85">$sub</text>
 <text x="1480" y="840" text-anchor="end" font-family="Segoe UI, Helvetica, Arial, sans-serif" font-size="40" fill="#ffffff" opacity="0.6">$n / $($DemoSlides.Count)</text>
+$extra
 </svg>
 "@
 }
@@ -922,6 +1047,23 @@ function Invoke-Route($req, [string]$ip, [bool]$isLocal) {
       if ($n -lt 1 -or $n -gt $ctx.Pres.Slides.Count) { return New-Text 404 'No such slide' }
       $file = Export-SlideImage $ctx.Pres $n $w
       return @{ Code = 200; Type = 'image/png'; Body = [IO.File]::ReadAllBytes($file) }
+    }
+    '/api/live' {
+      $w = [int]$req.Query['w']
+      if ($w -lt 320) { $w = 320 }
+      if ($w -gt 1600) { $w = 1600 }
+      if ($Demo) {
+        if (-not $script:DemoShow -or $script:DemoScreen -ne 'normal') { return New-Text 404 'Not presenting' }
+        return @{ Code = 200; Type = 'image/svg+xml'; Body = [Text.Encoding]::UTF8.GetBytes((Get-DemoSvg $script:DemoIndex $script:DemoClick)) }
+      }
+      if (-not $CaptureOK -or $script:Mode -eq 'keys') { return New-Text 404 'Live view is not available' }
+      $ctx = Get-Ctx
+      if ($null -eq $ctx -or -not $ctx.InShow -or $ctx.State -ne 1) { return New-Text 404 'Not presenting' }
+      $rect = Get-SlideScreenRect $ctx
+      if ($null -eq $rect) { return New-Text 404 'Slideshow window not found' }
+      $jpg = [SlideRemoteCapture]::CaptureSlide([int64]$script:ShowHwnd, [int]$rect[0], [int]$rect[1], [int]$rect[2], [int]$rect[3], $w, 72)
+      if ($null -eq $jpg) { return New-Text 404 'Could not take the picture' }
+      return @{ Code = 200; Type = 'image/jpeg'; Body = $jpg }
     }
     '/api/cmd' {
       $c = [string]$req.Query['c']
