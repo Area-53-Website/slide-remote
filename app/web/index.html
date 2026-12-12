@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0f17">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Slide Remote">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<title>Slide Remote</title>
+</head>
+<body>
+
+<!-- Pairing -->
+<div id="pair" class="pair" hidden>
+  <div class="pair-card">
+    <img src="icon-192.png" class="pair-logo" alt="">
+    <h1>Slide Remote</h1>
+    <p>Type the 6-digit code shown in the Slide Remote window on your computer.</p>
+    <form id="pairForm" autocomplete="off">
+      <input id="pairCode" inputmode="numeric" maxlength="6" placeholder="000000" aria-label="Pairing code">
+      <button class="btn primary big" type="submit">Connect</button>
+    </form>
+    <p id="pairErr" class="err" role="alert" hidden></p>
+    <p class="hint">Easier: scan the QR code on your computer's screen with your phone camera.</p>
+  </div>
+</div>
+
+<!-- Remote -->
+<div id="app" class="app" hidden>
+  <header class="top">
+    <div class="conn">
+      <span id="dot" class="dot" aria-hidden="true"></span>
+      <div class="conn-text">
+        <div id="presName" class="pres-name">Connecting...</div>
+        <div id="presSub" class="pres-sub"></div>
+      </div>
+    </div>
+    <button id="timerChip" class="timer-chip" type="button" aria-label="Start or pause the timer">0:00</button>
+  </header>
+  <div id="banner" class="banner" role="alert" hidden></div>
+
+  <main id="main">
+    <!-- PRESENT -->
+    <section class="panel present" id="p-present">
+      <div class="stage" id="stage">
+        <img id="curImg" alt="Current slide">
+        <div class="stage-msg" id="stageMsg" hidden></div>
+        <div class="stage-badge" id="stageBadge" hidden></div>
+      </div>
+      <div class="meta">
+        <div class="counter">
+          <div><span id="slideNum" class="num">-</span><span class="of"> / <span id="slideCount">-</span></span></div>
+          <div class="on-slide" id="onSlide"></div>
+        </div>
+        <div class="next-up" id="nextUp" hidden>
+          <div class="next-img"><img id="nextImg" alt="Next slide"></div>
+          <div class="next-text"><div class="next-label">Next</div><div class="next-title" id="nextTitle"></div></div>
+        </div>
+      </div>
+      <div class="notes" id="notesBox">
+        <div class="notes-head">
+          <span>Speaker notes</span>
+          <div class="notes-size">
+            <button class="mini" type="button" data-notes="-2" aria-label="Smaller notes text">A-</button>
+            <button class="mini" type="button" data-notes="2" aria-label="Bigger notes text">A+</button>
+          </div>
+        </div>
+        <div class="notes-body" id="notes"></div>
+      </div>
+      <div class="actions">
+        <button class="act" type="button" id="btnShow"><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg><span>Start</span></button>
+        <button class="act" type="button" id="btnHere"><svg viewBox="0 0 24 24"><path d="M4 5h3v14H4zM10 5v14l10-7z"/></svg><span>From here</span></button>
+        <button class="act" type="button" id="btnBlack"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/></svg><span>Black</span></button>
+        <button class="act" type="button" id="btnWhite"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>White</span></button>
+      </div>
+    </section>
+
+    <!-- POINTER -->
+    <section class="panel pointer" id="p-pointer" hidden>
+      <div class="seg" id="ptrSeg" role="tablist">
+        <button type="button" data-pm="laser">Laser</button>
+        <button type="button" data-pm="pen">Pen</button>
+        <button type="button" data-pm="mouse">Mouse</button>
+      </div>
+      <div id="ptrSlideWrap">
+        <div class="pstage" id="pstage">
+          <img id="ptrImg" alt="Current slide">
+          <canvas id="ink"></canvas>
+          <div class="laser-dot" id="laserDot" hidden></div>
+          <div class="stage-msg" id="ptrMsg" hidden></div>
+        </div>
+        <p class="hint" id="ptrHint"></p>
+        <div class="pen-tools" id="penTools" hidden>
+          <div class="swatches" id="swatches"></div>
+          <button class="btn" type="button" id="btnErase">Erase ink</button>
+        </div>
+      </div>
+      <div id="padWrap" hidden>
+        <div class="pad" id="pad">
+          <b>Touchpad</b>
+          <small>Drag to move the mouse &middot; tap to click<br>two-finger tap to right-click &middot; two-finger drag to scroll</small>
+        </div>
+        <div class="pad-btns">
+          <button class="btn" type="button" id="padLeft">Left click</button>
+          <button class="btn" type="button" id="padRight">Right click</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- SLIDES -->
+    <section class="panel slides" id="p-slides" hidden>
+      <div class="slides-head">
+        <form id="gotoForm" class="goto" autocomplete="off">
+          <input id="gotoNum" type="number" inputmode="numeric" min="1" placeholder="Slide #" aria-label="Slide number">
+          <button class="btn primary" type="submit">Go</button>
+        </form>
+        <button class="btn" type="button" id="btnFirst">First</button>
+        <button class="btn" type="button" id="btnLast">Last</button>
+        <button class="btn icon" type="button" id="btnRefresh" aria-label="Reload slide pictures" title="Reload slide pictures">
+          <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>
+        </button>
+      </div>
+      <p class="hint" id="gridMsg" hidden></p>
+      <div class="grid" id="grid"></div>
+    </section>
+
+    <!-- TIMER -->
+    <section class="panel timer" id="p-timer" hidden>
+      <div class="tcard">
+        <div class="tbig" id="tBig">0:00</div>
+        <div class="tsub" id="tSub">time used</div>
+        <div class="tbar"><div id="tBar"></div></div>
+        <div class="trow">
+          <button class="btn primary big" type="button" id="tStart">Start</button>
+          <button class="btn big" type="button" id="tReset">Reset</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="row">
+          <span>Show</span>
+          <div class="seg small" id="tModeSeg">
+            <button type="button" data-tm="up">Time used</button>
+            <button type="button" data-tm="down">Time left</button>
+          </div>
+        </div>
+        <div class="row">
+          <span>Talk length</span>
+          <div class="stepper">
+            <button type="button" data-step="-5">-5</button>
+            <button type="button" data-step="-1">-1</button>
+            <b id="tTarget">20 min</b>
+            <button type="button" data-step="1">+1</button>
+            <button type="button" data-step="5">+5</button>
+          </div>
+        </div>
+        <label class="row"><span>Buzz 5 minutes before the end</span><input type="checkbox" class="switch" data-set="warn5"></label>
+        <label class="row"><span>Buzz 1 minute before the end</span><input type="checkbox" class="switch" data-set="warn1"></label>
+        <label class="row"><span>Buzz when time is up</span><input type="checkbox" class="switch" data-set="warn0"></label>
+        <label class="row"><span>Start the timer when the slideshow starts</span><input type="checkbox" class="switch" data-set="autoStart"></label>
+        <p class="small-note" id="buzzNote" hidden>This phone can't vibrate from a web page, so the timer flashes instead.</p>
+      </div>
+      <div class="clock">Time now <b id="clock"></b></div>
+    </section>
+
+    <!-- MORE -->
+    <section class="panel more" id="p-more" hidden>
+      <div class="card">
+        <div class="row col">
+          <span>What the buttons control</span>
+          <div class="seg" id="modeSeg">
+            <button type="button" data-mode="auto">PowerPoint</button>
+            <button type="button" data-mode="keys">Any app</button>
+          </div>
+          <small id="modeHelp"></small>
+        </div>
+      </div>
+      <div class="card">
+        <label class="row"><span>Swipe on the slide to change slides</span><input type="checkbox" class="switch" data-set="swipe"></label>
+        <label class="row"><span>Vibrate when I press a button</span><input type="checkbox" class="switch" data-set="haptics"></label>
+        <label class="row"><span>Left-handed (Next on the left)</span><input type="checkbox" class="switch" data-set="lefty"></label>
+        <label class="row"><span>Keep my phone screen on</span><input type="checkbox" class="switch" data-set="wake"></label>
+        <p class="small-note" id="wakeNote" hidden></p>
+        <div class="row"><span>Touchpad speed</span><input type="range" min="0.6" max="4" step="0.2" data-set="sens" aria-label="Touchpad speed"></div>
+      </div>
+      <div class="card tips">
+        <h3>Tips</h3>
+        <ul>
+          <li><b>Add to Home Screen</b> from your browser's menu to open the remote like an app.</li>
+          <li>Phone and computer must be on the <b>same Wi-Fi</b>. If the venue Wi-Fi blocks it, turn on your phone's <b>hotspot</b> and connect the computer to it.</li>
+          <li>Swipe left on the slide for Next and right for Back.</li>
+          <li>The laser and pen work while the slideshow is running.</li>
+          <li>Pressing Next while the screen is black or white brings the slide back, just like in PowerPoint.</li>
+        </ul>
+      </div>
+      <button class="btn wide danger-outline" type="button" id="btnForget">Disconnect this phone</button>
+      <p class="about">Slide Remote runs on your own computer and Wi-Fi. Nothing is sent to the internet.</p>
+    </section>
+  </main>
+
+  <div class="navbar" id="navbar">
+    <button class="nav-btn prev" type="button" id="btnPrev" aria-label="Previous slide">
+      <svg viewBox="0 0 24 24"><path d="M15.4 7.4 14 6l-6 6 6 6 1.4-1.4L10.8 12z"/></svg><span>Back</span>
+    </button>
+    <button class="nav-btn next" type="button" id="btnNext" aria-label="Next slide">
+      <span>Next</span><svg viewBox="0 0 24 24"><path d="M8.6 16.6 10 18l6-6-6-6-1.4 1.4 4.6 4.6z"/></svg>
+    </button>
+  </div>
+
+  <nav class="tabs" id="tabs">
+    <button type="button" data-tab="present"><svg viewBox="0 0 24 24"><path d="M3 4h18v12H3zM8 20h8v-2H8z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M10 7.5v5l4-2.5z"/></svg><span>Present</span></button>
+    <button type="button" data-tab="pointer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/></svg><span>Pointer</span></button>
+    <button type="button" data-tab="slides"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg><span>Slides</span></button>
+    <button type="button" data-tab="timer"><svg viewBox="0 0 24 24"><circle cx="12" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M11 8h2v6h-2zM9 1h6v2H9z"/></svg><span>Timer</span></button>
+    <button type="button" data-tab="more"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>
+  </nav>
+</div>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+<script src="app.js"></script>
+</body>
+</html>

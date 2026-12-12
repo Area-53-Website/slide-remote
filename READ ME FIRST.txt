@@ -1,0 +1,115 @@
+SLIDE REMOTE - control PowerPoint from your phone
+=================================================
+
+What you need
+-------------
+- A Windows computer with PowerPoint (2013 or newer, including Microsoft 365).
+- Any phone (iPhone or Android). Nothing to install on the phone.
+- The phone and the computer on the same Wi-Fi.
+
+
+First time setup (about 1 minute)
+---------------------------------
+1. Right-click the downloaded zip file > Properties > tick "Unblock" > OK.
+   (If you don't see "Unblock", skip this.)
+2. Right-click the zip > "Extract All..." and put the folder somewhere
+   easy, like your Desktop.
+3. Open the folder and double-click  "Start Slide Remote.bat".
+   - If Windows says "Windows protected your PC", click "More info" and
+     then "Run anyway".
+   - If Windows asks about the firewall, tick BOTH boxes (Private and
+     Public) and click "Allow". This lets your phone reach the computer.
+4. A page with a QR code opens in your browser. Point your phone's camera
+   at it and tap the link. That's it - your phone is now the remote.
+
+   Tip: in your phone's browser menu choose "Add to Home Screen" so the
+   remote opens like an app next time.
+
+
+Every time you present
+----------------------
+1. Open your presentation in PowerPoint.
+2. Double-click "Start Slide Remote.bat" (keep its black window open;
+   minimizing it is fine).
+3. Open the remote on your phone (home screen icon, or scan the QR again).
+4. Press Start on your phone.
+
+
+What the remote can do
+----------------------
+PRESENT tab
+- Big Next / Back buttons (or swipe left / right on the slide).
+- See the current slide, the next slide, and your speaker notes
+  (make the notes text bigger or smaller with A- / A+).
+- Start the slideshow from the beginning or from the current slide,
+  end it, and blank the screen to black or white.
+- "Time on this slide" so you can keep a steady pace.
+
+POINTER tab
+- Laser: touch the slide on your phone and a red laser dot appears at the
+  same spot on the big screen.
+- Pen: draw on the slide in 6 colors; "Erase ink" clears it.
+- Mouse: use your phone as a touchpad (tap = click, two-finger tap =
+  right-click, two-finger drag = scroll) for videos and links.
+
+SLIDES tab
+- Pictures of every slide. Tap one to jump straight to it, or type a
+  slide number. First / Last buttons. The reload button refreshes the
+  pictures if you edited the slides.
+
+TIMER tab
+- Counts time used or time left for your talk length.
+- Your phone buzzes 5 minutes and 1 minute before the end and when time
+  is up (Android; iPhones flash the timer instead because Safari can't
+  vibrate). It can start automatically when the slideshow starts.
+- The timer is always visible at the top - tap it to pause or resume.
+
+MORE tab
+- "Any app" mode: the buttons press Page Down / Page Up on the computer
+  like a USB clicker, so the remote also works with Google Slides, PDFs,
+  Canva and other presentation apps. (Click the slides on the computer
+  once so they are the window in front.)
+- Left-handed layout, vibrate-on-press, swipe on/off, touchpad speed.
+
+
+Trouble?
+--------
+Phone says "Can't reach your computer"
+- Check that the black Slide Remote window is still open on the computer.
+- Make sure the phone is on the same Wi-Fi (not mobile data, not a guest
+  Wi-Fi).
+- If you missed the firewall question: close the black window and start it
+  again. If it doesn't ask again, set your Wi-Fi to "Private": Settings >
+  Network & internet > Wi-Fi > (your network) > Private network.
+- Hotel / venue Wi-Fi often blocks devices from talking to each other.
+  Turn on your phone's hotspot, connect the computer to it, then start
+  Slide Remote and scan the new QR code.
+
+PowerPoint isn't detected
+- Make sure the presentation is open (not only the PowerPoint start screen).
+- If PowerPoint shows a yellow "Protected View" bar, click "Enable Editing".
+- Click on any other window once, then back - Office sometimes needs this
+  the first time.
+
+My phone screen keeps turning off
+- Phones don't let local web pages keep the screen on. Before presenting,
+  set Screen timeout (Android) or Auto-Lock (iPhone) to 10 minutes or more.
+
+Want to try it without PowerPoint?
+- Double-click "Try the Demo (no PowerPoint needed).bat".
+
+
+Privacy
+-------
+Everything stays on your computer and your Wi-Fi. Nothing is sent to the
+internet. A 6-digit pairing code stops other people on the same Wi-Fi from
+controlling your slides. Make a new code from the QR page ("Pairing code"
+section) if you ever need to.
+
+
+Notes
+-----
+- Phone volume buttons can't be used: a web page isn't allowed to read them.
+- This version is for Windows. (A Mac version could be added.)
+- The QR code uses the free "QR Code Generator for JavaScript" by Kazuhiko
+  Arase (MIT license).

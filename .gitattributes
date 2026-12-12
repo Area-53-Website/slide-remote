@@ -1,0 +1,6 @@
+# Windows files must keep CRLF line endings exactly as committed,
+# including in GitHub's "Download ZIP".
+*.bat -text
+*.ps1 -text
+*.txt -text
+*.png binary

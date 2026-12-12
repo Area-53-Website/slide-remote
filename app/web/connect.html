@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="icon-192.png">
+<title>Slide Remote - connect your phone</title>
+<style>
+  :root { --bg:#0b0f17; --surface:#141a26; --line:#273145; --text:#e9edf4; --muted:#8d97aa; --accent:#3d7bff; --good:#30d158; --warn:#ff9f0a; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, "Segoe UI", Roboto, Arial, sans-serif; display: flex; align-items: center; justify-content: center; padding: 32px 20px; }
+  .wrap { width: 100%; max-width: 920px; display: grid; grid-template-columns: 360px 1fr; gap: 28px; align-items: start; }
+  @media (max-width: 820px) { .wrap { grid-template-columns: 1fr; } }
+  h1 { margin: 0 0 4px; font-size: 30px; display: flex; align-items: center; gap: 12px; }
+  h1 img { width: 44px; height: 44px; border-radius: 11px; }
+  .lead { color: var(--muted); margin: 0 0 22px; }
+  .qrcard { background: var(--surface); border: 1px solid var(--line); border-radius: 22px; padding: 22px; text-align: center; }
+  .qr { background: #fff; border-radius: 14px; padding: 14px; display: inline-block; line-height: 0; }
+  .qr svg { width: 280px; height: 280px; display: block; }
+  .scan { margin: 14px 0 4px; font-weight: 650; font-size: 18px; }
+  .url { font-family: ui-monospace, Consolas, monospace; font-size: 14px; color: #b9c6ff; word-break: break-all; -webkit-user-select: all; user-select: all; }
+  .code { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); color: var(--muted); }
+  .code b { display: block; font-size: 34px; letter-spacing: 8px; color: var(--text); font-variant-numeric: tabular-nums; }
+  ol { margin: 0 0 22px; padding-left: 22px; }
+  ol li { margin: 8px 0; }
+  .status { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 6px 18px; margin-bottom: 18px; }
+  .st { display: flex; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--line); }
+  .st:last-child { border-bottom: 0; }
+  .st i { width: 12px; height: 12px; border-radius: 50%; background: var(--warn); flex: none; }
+  .st i.ok { background: var(--good); }
+  .st small { display: block; color: var(--muted); }
+  details { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 12px 18px; margin-bottom: 12px; }
+  summary { cursor: pointer; font-weight: 650; }
+  details p, details li { color: #c5ccd9; font-size: 15px; }
+  .others { font-family: ui-monospace, Consolas, monospace; font-size: 14px; }
+  button { font: inherit; color: var(--text); background: #1c2433; border: 1px solid var(--line); border-radius: 10px; padding: 8px 14px; cursor: pointer; }
+  .demo { display: inline-block; margin-left: 8px; font-size: 13px; padding: 2px 10px; border-radius: 999px; background: #3a2a06; color: #ffd28a; vertical-align: middle; }
+  .err { color: #ff8a80; }
+  .warnbox { background: #3a2a06; border: 1px solid #7a5a12; color: #ffe2a8; border-radius: 14px; padding: 12px 16px; margin-bottom: 14px; font-size: 15px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="qrcard">
+    <div class="qr" id="qr" aria-label="QR code for the remote"></div>
+    <div class="scan">Scan with your phone's camera</div>
+    <div class="url" id="url">...</div>
+    <div class="code">or open the address above and type this code<b id="code">------</b></div>
+  </div>
+  <div>
+    <h1><img src="icon-192.png" alt="">Slide Remote <span class="demo" id="demo" hidden>demo</span></h1>
+    <p class="lead">Control PowerPoint on this computer from your phone.</p>
+    <ol>
+      <li>Connect your phone to the <b>same Wi-Fi</b> as this computer.</li>
+      <li><b>Scan the QR code</b> with your phone's camera and open the link.</li>
+      <li>Open your presentation in <b>PowerPoint</b>. Then press <b>Start</b> on your phone.</li>
+    </ol>
+    <div class="warnbox" id="pubWarn" hidden></div>
+    <div class="status">
+      <div class="st"><i id="pptDot"></i><div><span id="pptText">Checking PowerPoint...</span><small id="pptSub"></small></div></div>
+      <div class="st"><i id="phoneDot"></i><div><span id="phoneText">No phone connected yet</span><small id="phoneSub">Keep the black Slide Remote window open while you present.</small></div></div>
+    </div>
+    <details>
+      <summary>Phone won't connect?</summary>
+      <ul>
+        <li>When Windows asked about the firewall, did you click <b>Allow</b>? If you missed it, close the Slide Remote window, open it again and click Allow. Choose <b>Private network</b> if asked.</li>
+        <li>Make sure the phone isn't on mobile data or a "guest" Wi-Fi.</li>
+        <li>Venue or hotel Wi-Fi often blocks devices from seeing each other. Turn on your <b>phone's hotspot</b>, connect this computer to it, then scan the code again (it changes with the network).</li>
+        <li id="othersWrap" hidden>This computer has more than one address. If the QR code doesn't work, try these on your phone:<div class="others" id="others"></div></li>
+      </ul>
+    </details>
+    <details>
+      <summary>Pairing code</summary>
+      <p>The code stops other people on the same Wi-Fi from controlling your slides. Phones you've connected remember it.</p>
+      <button type="button" id="newCode">Make a new code</button> <span id="newCodeMsg"></span>
+    </details>
+  </div>
+</div>
+<script src="qrcode.js"></script>
+<script>
+(function () {
+  'use strict';
+  var lastUrl = '';
+  function $(id) { return document.getElementById(id); }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+  function drawQr(url) {
+    if (url === lastUrl) return;
+    lastUrl = url;
+    var q = qrcode(0, 'M');
+    q.addData(url);
+    q.make();
+    $('qr').innerHTML = q.createSvgTag({ cellSize: 8, margin: 0, scalable: true });
+  }
+
+  function show(info) {
+    var url = (info.urls && info.urls[0]) || ('http://127.0.0.1:' + info.port + '/?k=' + info.code);
+    drawQr(url);
+    $('url').textContent = url.replace(/\?k=\d+$/, '');
+    $('code').textContent = info.code;
+    $('demo').hidden = !info.demo;
+
+    var others = (info.ips || []).slice(1);
+    $('othersWrap').hidden = others.length === 0;
+    $('others').innerHTML = others.map(function (ip) { return 'http://' + ip + ':' + info.port; }).join('<br>');
+
+    var pw = $('pubWarn');
+    pw.hidden = !info.publicNet;
+    if (info.publicNet) pw.innerHTML = '<b>Heads up:</b> Windows has your network <b>' + esc(info.publicNet) + '</b> set to <b>Public</b>, which often blocks phones. Fix: Settings &rarr; Network &amp; internet &rarr; Wi-Fi &rarr; ' + esc(info.publicNet) + ' &rarr; choose <b>Private network</b>. Then close and reopen Slide Remote.';
+
+    var pptOk = info.hasPres || info.mode === 'keys';
+    $('pptDot').className = pptOk ? 'ok' : '';
+    if (info.mode === 'keys') { $('pptText').textContent = 'Any-app mode (clicker keys)'; $('pptSub').textContent = 'Next / Back press Page Down / Page Up in the window in front.'; }
+    else if (info.hasPres) { $('pptText').textContent = 'PowerPoint: ' + info.name; $('pptSub').textContent = info.inShow ? 'Slideshow is running' : 'Ready - press Start on your phone'; }
+    else if (info.protected) { $('pptText').textContent = 'PowerPoint is in Protected View'; $('pptSub').textContent = 'Click "Enable Editing" in PowerPoint.'; }
+    else if (info.ppt) { $('pptText').textContent = 'PowerPoint is open'; $('pptSub').textContent = 'Open the presentation you want to show.'; }
+    else { $('pptText').textContent = 'PowerPoint is not open yet'; $('pptSub').textContent = 'Open your presentation. (Until then, the phone works like a clicker.)'; }
+
+    var phones = info.phones || [];
+    $('phoneDot').className = phones.length ? 'ok' : '';
+    $('phoneText').textContent = phones.length
+      ? phones.map(function (p) { return p.device; }).join(', ') + ' connected'
+      : 'No phone connected yet';
+  }
+
+  function refresh() {
+    fetch('/api/connect-info', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { show(j); })
+      .catch(function () { $('pptText').textContent = 'Slide Remote has stopped. Start it again to connect.'; $('pptDot').className = ''; })
+      .then(function () { setTimeout(refresh, 2000); });
+  }
+
+  $('newCode').addEventListener('click', function () {
+    if (!confirm('Make a new pairing code? Phones you connected before will need to scan again.')) return;
+    fetch('/api/new-code', { method: 'POST' })
+      .then(function (r) { return r.json(); })
+      .then(function (j) { show(j); $('newCodeMsg').textContent = 'New code made.'; })
+      .catch(function () { $('newCodeMsg').textContent = 'Could not reach Slide Remote.'; });
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
