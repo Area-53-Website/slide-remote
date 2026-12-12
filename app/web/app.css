@@ -124,9 +124,21 @@ main { flex: 1; min-height: 0; position: relative; }
 
 .notes { flex: 1; min-height: 70px; display: flex; flex-direction: column; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
 .notes-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 8px 6px 14px; font-size: 12px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; border-bottom: 1px solid var(--line); }
-.notes-size { display: flex; gap: 4px; }
+.notes-size { display: flex; gap: 6px; }
 .mini { min-width: 40px; height: 32px; border-radius: 8px; background: var(--surface2); font-weight: 700; text-transform: none; letter-spacing: 0; color: var(--text); }
-.notes-body { flex: 1; overflow-y: auto; padding: 10px 14px 14px; white-space: pre-wrap; word-wrap: break-word; touch-action: pan-y; font-size: 18px; line-height: 1.45; -webkit-user-select: text; user-select: text; }
+.notes-body { flex: 1; overflow-y: auto; padding: 12px 16px 18px; white-space: pre-wrap; word-wrap: break-word; touch-action: pan-y; font-size: 22px; line-height: 1.5; color: #f7f9fc; -webkit-user-select: text; user-select: text; }
+.mini svg { width: 18px; height: 18px; display: block; margin: 0 auto; }
+.mini.on { background: var(--accent); color: #fff; }
+/* light notes: black on white, easier in bright rooms */
+.notes.light { background: #fff; border-color: #fff; }
+.notes.light .notes-head { color: #5a6475; border-color: #e2e6ee; }
+.notes.light .notes-body { color: #000; }
+.notes.light .notes-body.empty { color: #6b7385; }
+.notes.light .mini { background: #eef1f6; color: #111; }
+.notes.light .mini.on { background: var(--accent); color: #fff; }
+/* big notes: hide the slide picture so the notes fill the screen */
+.present.notes-mode .stage { display: none; }
+.present.notes-mode .next-img { width: 64px; }
 .notes-body.empty { color: var(--muted); font-style: italic; }
 
 .actions { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; flex: none; }
@@ -273,4 +285,8 @@ input[type="range"] { width: 45%; accent-color: var(--accent); }
   .tabs button span { display: none; }
   .pad { height: 52vh; min-height: 140px; }
   .pstage { width: min(100%, calc((100dvh - 250px) * var(--aspect, 1.7778))); margin: 0 auto; }
+  .present.notes-mode { display: flex; flex-direction: column; }
+  .present.notes-mode .meta, .present.notes-mode .actions { display: none; }
+  .present.notes-mode .notes { min-height: 0; }
+  .present.notes-mode .notes-body { padding-top: 8px; }
 }

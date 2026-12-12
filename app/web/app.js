@@ -14,12 +14,17 @@
   };
 
   const DEFAULTS = {
-    haptics: true, swipe: true, lefty: false, wake: true, sens: 1.8, notesSize: 18,
+    haptics: true, swipe: true, lefty: false, wake: true, sens: 1.8, notesSize: 22, bigNotes: false, lightNotes: false,
     timerMode: 'up', timerTarget: 20, warn5: true, warn1: true, warn0: true, autoStart: true,
     ptrMode: 'laser', penColor: '#ff3b30', tab: 'present',
   };
   const S = Object.assign({}, DEFAULTS, LS.get('settings', {}));
   const saveSettings = () => LS.set('settings', S);
+  if (!S.v) { // settings from the first version: notes text was smaller then
+    if (S.notesSize < 22) S.notesSize = 22;
+    S.v = 2;
+    saveSettings();
+  }
 
   const urlKey = new URLSearchParams(location.search).get('k');
   let KEY = urlKey && /^\d{6}$/.test(urlKey) ? urlKey : LS.get('key', '');
@@ -318,6 +323,7 @@
     const shown = text || (deck ? 'No notes on this slide.' : 'Speaker notes appear here.');
     if (notes.textContent !== shown) { notes.textContent = shown; notes.scrollTop = 0; }
     notes.classList.toggle('empty', !text);
+    $('#notesLabel').textContent = deck && s.index && s.screen !== 'done' ? 'Notes \u00b7 slide ' + s.index + ' of ' + s.count : 'Notes';
 
     // action buttons
     const bShow = $('#btnShow');
@@ -765,6 +771,17 @@
   function applySettings() {
     $('#navbar').classList.toggle('lefty', !!S.lefty);
     $('#notes').style.fontSize = S.notesSize + 'px';
+    $('#p-present').classList.toggle('notes-mode', !!S.bigNotes);
+    $('#notesBox').classList.toggle('light', !!S.lightNotes);
+    const big = $('#btnBigNotes');
+    big.classList.toggle('on', !!S.bigNotes);
+    big.setAttribute('aria-pressed', S.bigNotes ? 'true' : 'false');
+    big.setAttribute('aria-label', S.bigNotes ? 'Show the slide picture again' : 'Make the notes fill the screen');
+    big.querySelector('svg').innerHTML = S.bigNotes
+      ? '<path d="M8 3h2v7H3V8h5zM14 3h2v5h5v2h-7zM3 14h7v7H8v-5H3zM14 14h7v2h-5v5h-2z"/>'
+      : '<path d="M3 3h7v2H5v5H3zM14 3h7v7h-2V5h-5zM3 14h2v5h5v2H3zM19 14h2v7h-7v-2h5z"/>';
+    $('#btnLightNotes').classList.toggle('on', !!S.lightNotes);
+    $('#btnLightNotes').setAttribute('aria-pressed', S.lightNotes ? 'true' : 'false');
     $$('[data-set]').forEach((el) => {
       const k = el.dataset.set;
       if (el.type === 'checkbox') el.checked = !!S[k];
@@ -791,9 +808,16 @@
       });
     });
     $$('[data-notes]').forEach((b) => b.addEventListener('click', () => {
-      S.notesSize = clamp(S.notesSize + Number(b.dataset.notes), 12, 40);
+      S.notesSize = clamp(S.notesSize + Number(b.dataset.notes), 14, 48);
       saveSettings(); applySettings(); buzz();
     }));
+    $('#btnBigNotes').addEventListener('click', () => {
+      S.bigNotes = !S.bigNotes; saveSettings(); applySettings(); buzz();
+      toast(S.bigNotes ? 'Big notes on. Tap the same button to see the slide again.' : 'Slide picture is back');
+    });
+    $('#btnLightNotes').addEventListener('click', () => {
+      S.lightNotes = !S.lightNotes; saveSettings(); applySettings(); buzz();
+    });
     $$('#modeSeg button').forEach((b) => b.addEventListener('click', async () => {
       buzz();
       try {

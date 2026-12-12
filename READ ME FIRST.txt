@@ -46,8 +46,11 @@ What the remote can do
 ----------------------
 PRESENT tab
 - Big Next / Back buttons (or swipe left / right on the slide).
-- See the current slide, the next slide, and your speaker notes
-  (make the notes text bigger or smaller with A- / A+).
+- See the current slide, the next slide, and your speaker notes.
+  Notes buttons: A- / A+ change the text size, the half-circle button
+  switches to black text on white, and the corner-arrows button makes the
+  notes fill the screen (tap it again to see the slide). Bullets and
+  numbering from PowerPoint are kept.
 - Start the slideshow from the beginning or from the current slide,
   end it, and blank the screen to black or white.
 - "Time on this slide" so you can keep a steady pace.
@@ -55,6 +58,8 @@ PRESENT tab
 POINTER tab
 - Laser: touch the slide on your phone and a red laser dot appears at the
   same spot on the big screen.
+  If it ever says it can't find the slideshow window, use Mouse mode: the
+  arrow moves around the slide the same way.
 - Pen: draw on the slide in 6 colors; "Erase ink" clears it.
 - Mouse: use your phone as a touchpad (tap = click, two-finger tap =
   right-click, two-finger drag = scroll) for videos and links.

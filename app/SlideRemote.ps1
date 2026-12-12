@@ -60,6 +60,7 @@ $NativeOK = $false
 if ($OnWindows -and -not $Demo) {
   $nativeSource = @'
 using System;
+using System.Text;
 using System.Runtime.InteropServices;
 public static class SlideRemoteNative {
   [StructLayout(LayoutKind.Sequential)] public struct POINT { public int X; public int Y; }
@@ -71,6 +72,18 @@ public static class SlideRemoteNative {
   [DllImport("user32.dll")] static extern bool ClientToScreen(IntPtr h, ref POINT p);
   [DllImport("user32.dll")] static extern void mouse_event(uint flags, int dx, int dy, int data, UIntPtr extra);
   [DllImport("user32.dll")] static extern void keybd_event(byte vk, byte scan, uint flags, UIntPtr extra);
+  public delegate bool EnumProc(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EnumProc cb, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder sb, int max);
+  [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
+  [DllImport("user32.dll")] static extern IntPtr MonitorFromWindow(IntPtr h, uint flags);
+  [DllImport("user32.dll")] static extern bool GetMonitorInfo(IntPtr m, ref MONITORINFO mi);
+  [DllImport("user32.dll")] static extern IntPtr GetDC(IntPtr h);
+  [DllImport("user32.dll")] static extern int ReleaseDC(IntPtr h, IntPtr dc);
+  [DllImport("gdi32.dll")] static extern int GetDeviceCaps(IntPtr dc, int index);
+  [StructLayout(LayoutKind.Sequential)] public struct MONITORINFO { public int cbSize; public RECT rcMonitor; public RECT rcWork; public uint dwFlags; }
 
   public static void DpiAware() { try { SetProcessDPIAware(); } catch { } }
   public static void MoveTo(int x, int y) { SetCursorPos(x, y); }
@@ -87,9 +100,48 @@ public static class SlideRemoteNative {
   // Client area of a window in screen pixels: x, y, width, height
   public static int[] ClientArea(long hwnd) {
     RECT r; IntPtr h = new IntPtr(hwnd);
-    if (!GetClientRect(h, out r)) return null;
+    if (hwnd == 0 || !GetClientRect(h, out r)) return null;
     POINT p = new POINT(); ClientToScreen(h, ref p);
     return new int[] { p.X, p.Y, r.Right - r.Left, r.Bottom - r.Top };
+  }
+  public static int SystemDpi() {
+    IntPtr dc = GetDC(IntPtr.Zero);
+    int d = GetDeviceCaps(dc, 88);
+    ReleaseDC(IntPtr.Zero, dc);
+    return d > 0 ? d : 96;
+  }
+  // The slideshow window of PowerPoint (any of these process ids): the window of
+  // class "screenClass" if there is one, otherwise the biggest full-screen window.
+  // Presenter View ("PodiumParent") is skipped.
+  public static int[] FindShowArea(int[] pids) {
+    IntPtr best = IntPtr.Zero; long bestScore = -1;
+    EnumWindows(delegate (IntPtr h, IntPtr l) {
+      if (!IsWindowVisible(h)) return true;
+      uint pid; GetWindowThreadProcessId(h, out pid);
+      if (Array.IndexOf(pids, (int)pid) < 0) return true;
+      StringBuilder sb = new StringBuilder(256);
+      GetClassName(h, sb, sb.Capacity);
+      string cls = sb.ToString();
+      if (cls == "PodiumParent") return true;
+      RECT r; if (!GetWindowRect(h, out r)) return true;
+      long area = (long)(r.Right - r.Left) * (long)(r.Bottom - r.Top);
+      if (area <= 0) return true;
+      long score;
+      if (cls == "screenClass") {
+        score = area + (1L << 40);
+      } else {
+        MONITORINFO mi = new MONITORINFO();
+        mi.cbSize = Marshal.SizeOf(typeof(MONITORINFO));
+        if (!GetMonitorInfo(MonitorFromWindow(h, 2), ref mi)) return true;
+        bool full = r.Left <= mi.rcMonitor.Left && r.Top <= mi.rcMonitor.Top && r.Right >= mi.rcMonitor.Right && r.Bottom >= mi.rcMonitor.Bottom;
+        if (!full) return true;
+        score = area;
+      }
+      if (score > bestScore) { bestScore = score; best = h; }
+      return true;
+    }, IntPtr.Zero);
+    if (best == IntPtr.Zero) return null;
+    return ClientArea(best.ToInt64());
   }
 }
 '@
@@ -179,16 +231,57 @@ function Get-SlideTitle($slide) {
   return ''
 }
 
-function Get-SlideNotes($slide) {
+# Notes text with bullets, numbering and indents kept (PowerPoint's plain text drops them)
+function Format-NotesText($tr) {
+  $raw = [string]$tr.Text
+  if (-not $raw.Trim()) { return '' }
+  $plain = Clean-Text $raw
+  try {
+    $paras = $raw -split '\r\n|\r'
+    if ($paras.Count -gt 80) { return $plain }
+    $bullet = [string][char]0x2022
+    $lines = New-Object System.Collections.Generic.List[string]
+    for ($p = 1; $p -le $paras.Count; $p++) {
+      $line = ($paras[$p - 1] -replace '\x0B', "`n").TrimEnd()
+      if ($line) {
+        $para = $tr.Paragraphs($p, 1)
+        $level = 1
+        try { $level = [int]$para.IndentLevel } catch {}
+        $prefix = ''
+        try {
+          $b = $para.ParagraphFormat.Bullet
+          if ($b.Visible -eq -1) {
+            if ($b.Type -eq 2) { $prefix = '' + $b.Number + '. ' } else { $prefix = $bullet + ' ' }
+          }
+        } catch {}
+        $pad = '    ' * [Math]::Max(0, [Math]::Min(4, $level - 1))
+        $line = $pad + $prefix + ($line -replace "`n", ("`n" + $pad + (' ' * $prefix.Length)))
+      }
+      $lines.Add($line)
+    }
+    return (($lines -join "`n") -replace '\n{3,}', "`n`n").Trim()
+  } catch {
+    return $plain
+  }
+}
+
+$script:NotesCache = @{}
+function Get-SlideNotes($slide, [string]$cacheKey) {
+  if ($cacheKey -and $script:NotesCache.ContainsKey($cacheKey)) { return $script:NotesCache[$cacheKey] }
+  $text = ''
   try {
     $ph = $slide.NotesPage.Shapes.Placeholders
     for ($i = 1; $i -le $ph.Count; $i++) {
       $sh = $ph.Item($i)
       # 2 = ppPlaceholderBody: the speaker-notes text box
-      if ($sh.PlaceholderFormat.Type -eq 2 -and $sh.HasTextFrame) { return Clean-Text $sh.TextFrame.TextRange.Text }
+      if ($sh.PlaceholderFormat.Type -eq 2 -and $sh.HasTextFrame) { $text = Format-NotesText $sh.TextFrame.TextRange; break }
     }
   } catch {}
-  return ''
+  if ($cacheKey) {
+    if ($script:NotesCache.Count -gt 500) { $script:NotesCache.Clear() }
+    $script:NotesCache[$cacheKey] = $text
+  }
+  return $text
 }
 
 function Test-Hidden($slide) {
@@ -239,7 +332,7 @@ function Get-PptState {
     try {
       $slide = $pres.Slides.Item($st.index)
       $st.title = Get-SlideTitle $slide
-      $st.notes = Get-SlideNotes $slide
+      $st.notes = Get-SlideNotes $slide ($st.key + '|' + $slide.SlideID)
     } catch {}
     # Next slide the audience will see (the slideshow skips hidden slides)
     $n = $st.index + 1
@@ -339,12 +432,44 @@ function Invoke-PptCmd([string]$c, $q) {
 }
 
 # Where the slide is drawn on screen, in pixels: x, y, width, height
+$script:ShowArea = $null
+$script:ShowAreaTime = [DateTime]::MinValue
+$script:ShowAreaNoted = $false
+function Get-ShowWindowArea($ctx) {
+  # remembered for 2 seconds so a laser drag doesn't search for the window on every move
+  if ($script:ShowArea -and ([DateTime]::UtcNow - $script:ShowAreaTime).TotalSeconds -lt 2) { return $script:ShowArea }
+  $area = $null
+  $hwnd = [int64]0
+  try { $hwnd = [int64]$ctx.Show.HWND } catch {}
+  if ($hwnd -ne 0) { $area = [SlideRemoteNative]::ClientArea($hwnd) }
+  if ($null -eq $area -or $area[2] -le 0 -or $area[3] -le 0) {
+    # Some PowerPoint versions don't report the window: look for it
+    $ids = @(Get-Process -Name POWERPNT -ErrorAction SilentlyContinue | ForEach-Object { [int]$_.Id })
+    if ($ids.Count -gt 0) { $area = [SlideRemoteNative]::FindShowArea([int[]]$ids) }
+    if (-not $script:ShowAreaNoted) {
+      $script:ShowAreaNoted = $true
+      if ($area) { Write-Log "Laser: found the slideshow window by searching (PowerPoint reported $hwnd)." }
+    }
+  }
+  if ($null -eq $area -or $area[2] -le 0 -or $area[3] -le 0) {
+    # Last resort: PowerPoint's own idea of where the window is, in points
+    try {
+      $k = [SlideRemoteNative]::SystemDpi() / 72.0
+      $area = @([int]([double]$ctx.Show.Left * $k), [int]([double]$ctx.Show.Top * $k), [int]([double]$ctx.Show.Width * $k), [int]([double]$ctx.Show.Height * $k))
+      Write-Log "Laser: using PowerPoint's window position (points x $k)."
+    } catch { $area = $null }
+  }
+  if ($null -eq $area -or $area[2] -le 0 -or $area[3] -le 0) { return $null }
+  $script:ShowArea = $area
+  $script:ShowAreaTime = [DateTime]::UtcNow
+  return $area
+}
+
 function Get-SlideScreenRect($ctx) {
-  $area = [SlideRemoteNative]::ClientArea([int64]$ctx.Show.HWND)
+  $area = Get-ShowWindowArea $ctx
   if ($null -eq $area) { return $null }
   $aspect = [double]$ctx.Pres.PageSetup.SlideWidth / [double]$ctx.Pres.PageSetup.SlideHeight
   $x = [double]$area[0]; $y = [double]$area[1]; $w = [double]$area[2]; $h = [double]$area[3]
-  if ($w -le 0 -or $h -le 0) { return $null }
   if ($w / $h -gt $aspect) { $cw = $h * $aspect; $x += ($w - $cw) / 2; $w = $cw }
   else { $ch = $w / $aspect; $y += ($h - $ch) / 2; $h = $ch }
   return @($x, $y, $w, $h)
@@ -396,7 +521,7 @@ function Invoke-Pointer($q, [string]$body) {
       $script:LaserOn = $true
     }
     $rect = Get-SlideScreenRect $ctx
-    if ($null -eq $rect) { return 'Could not find the slideshow window.' }
+    if ($null -eq $rect) { return 'Could not find the slideshow window. The Mouse mode works as a pointer too.' }
     $p = $pts[$pts.Count - 1]
     [SlideRemoteNative]::MoveTo([int]($rect[0] + $p[0] * $rect[2]), [int]($rect[1] + $p[1] * $rect[3]))
     return $null
@@ -507,7 +632,7 @@ $DemoSlides = @(
   @{ t = 'The problem'; s = 'What our customers struggle with'; c1 = '#7c2d12'; c2 = '#ea580c'
      n = "Ask the room: 'Has this ever happened to you?'`nPause for answers before moving on." },
   @{ t = 'Our solution'; s = 'How we fix it'; c1 = '#4c1d95'; c2 = '#7c3aed'
-     n = "Walk through the three steps.`nUse the laser pointer on each step." },
+     n = "Walk through the three steps:`n1. We come out and look`n2. We give you a clear price`n3. We do the work`nUse the laser pointer on each step." },
   @{ t = 'Before and after'; s = 'Real results'; c1 = '#0f172a'; c2 = '#475569'
      n = "Let the pictures do the talking - stay quiet for a few seconds here." },
   @{ t = 'Pricing'; s = 'Simple and clear'; c1 = '#713f12'; c2 = '#ca8a04'
@@ -597,6 +722,7 @@ function Get-State {
 function Invoke-Cmd([string]$c, $q) {
   if ($c -eq 'refresh') {
     $script:Gen++
+    $script:NotesCache = @{}
     try { if (Test-Path -LiteralPath $CacheRoot) { Remove-Item -LiteralPath $CacheRoot -Recurse -Force } } catch {}
     return $null
   }

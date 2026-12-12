@@ -66,10 +66,16 @@
       </div>
       <div class="notes" id="notesBox">
         <div class="notes-head">
-          <span>Speaker notes</span>
+          <span id="notesLabel">Notes</span>
           <div class="notes-size">
             <button class="mini" type="button" data-notes="-2" aria-label="Smaller notes text">A-</button>
             <button class="mini" type="button" data-notes="2" aria-label="Bigger notes text">A+</button>
+            <button class="mini" type="button" id="btnLightNotes" aria-label="Black text on white" title="Light or dark notes">
+              <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 4a8 8 0 0 1 0 16z"/></svg>
+            </button>
+            <button class="mini" type="button" id="btnBigNotes" aria-label="Make the notes fill the screen" title="Big notes">
+              <svg viewBox="0 0 24 24"></svg>
+            </button>
           </div>
         </div>
         <div class="notes-body" id="notes"></div>
@@ -123,7 +129,7 @@
         </form>
         <button class="btn" type="button" id="btnFirst">First</button>
         <button class="btn" type="button" id="btnLast">Last</button>
-        <button class="btn icon" type="button" id="btnRefresh" aria-label="Reload slide pictures" title="Reload slide pictures">
+        <button class="btn icon" type="button" id="btnRefresh" aria-label="Reload slide pictures and notes" title="Reload slide pictures and notes">
           <svg viewBox="0 0 24 24"><path d="M17.65 6.35A7.95 7.95 0 0 0 12 4a8 8 0 1 0 7.75 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4z"/></svg>
         </button>
       </div>
@@ -182,6 +188,8 @@
         </div>
       </div>
       <div class="card">
+        <label class="row"><span>Big notes (hide the slide picture)</span><input type="checkbox" class="switch" data-set="bigNotes"></label>
+        <label class="row"><span>Notes in black on white</span><input type="checkbox" class="switch" data-set="lightNotes"></label>
         <label class="row"><span>Swipe on the slide to change slides</span><input type="checkbox" class="switch" data-set="swipe"></label>
         <label class="row"><span>Vibrate when I press a button</span><input type="checkbox" class="switch" data-set="haptics"></label>
         <label class="row"><span>Left-handed (Next on the left)</span><input type="checkbox" class="switch" data-set="lefty"></label>
