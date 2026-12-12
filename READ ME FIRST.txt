@@ -19,8 +19,15 @@ First time setup (about 1 minute)
      then "Run anyway".
    - If Windows asks about the firewall, tick BOTH boxes (Private and
      Public) and click "Allow". This lets your phone reach the computer.
-4. A page with a QR code opens in your browser. Point your phone's camera
+4. Double-click  "Allow phones to connect (run once).bat"  and click Yes
+   when Windows asks. This lets phones through Windows Firewall. You only
+   need to do this once per computer.
+5. A page with a QR code opens in your browser. Point your phone's camera
    at it and tap the link. That's it - your phone is now the remote.
+   - If the phone says "This site doesn't support a secure connection"
+     (or similar), tap "Continue to site". That is normal: the remote runs
+     on your own computer, which can't have an https certificate. The
+     connection stays on your Wi-Fi.
 
    Tip: in your phone's browser menu choose "Add to Home Screen" so the
    remote opens like an app next time.
@@ -74,13 +81,13 @@ MORE tab
 
 Trouble?
 --------
-Phone says "Can't reach your computer"
+Phone says "This site can't be reached" or "Can't reach your computer"
+- Double-click "Allow phones to connect (run once).bat" and click Yes.
+  (Windows Firewall blocks phones until this is done.)
 - Check that the black Slide Remote window is still open on the computer.
 - Make sure the phone is on the same Wi-Fi (not mobile data, not a guest
-  Wi-Fi).
-- If you missed the firewall question: close the black window and start it
-  again. If it doesn't ask again, set your Wi-Fi to "Private": Settings >
-  Network & internet > Wi-Fi > (your network) > Private network.
+  Wi-Fi). Turning off mobile data on the phone for a moment helps.
+- The address on the phone must start with http:// (not https://).
 - Hotel / venue Wi-Fi often blocks devices from talking to each other.
   Turn on your phone's hotspot, connect the computer to it, then start
   Slide Remote and scan the new QR code.

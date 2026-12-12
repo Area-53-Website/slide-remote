@@ -897,6 +897,7 @@ if ($ips.Count -gt 1) {
 Write-Host ''
 Write-Host '   A page with a QR code to scan is opening in your browser.'
 Write-Host "   If Windows asks about the firewall, click 'Allow'."
+Write-Host "   Phone says 'site can't be reached'? Run 'Allow phones to connect (run once).bat'."
 if ($script:PublicNet) {
   Write-Host ''
   Write-Host "   NOTE: Windows has the network '$($script:PublicNet)' set to Public." -ForegroundColor Yellow
